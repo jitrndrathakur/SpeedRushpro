@@ -13,19 +13,46 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Extract game project
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Extract Android project
         run: |
-          unzip -o SpeedRush_Pro_v3_Android.zip -d game
-          find game -name gradlew -type f
+          ZIP=$(find . -maxdepth 1 -type f -name "*.zip" | head -n 1)
+          mkdir -p project
+          unzip -o "$ZIP" -d project
+
+      - name: Find project
+        run: |
+          echo "Project files:"
+          find project -maxdepth 3 -type f | head -100
+
+      - name: Setup Gradle
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-8.7-bin.zip
+          unzip -q gradle-8.7-bin.zip
+          echo "$PWD/gradle-8.7/bin" >> $GITHUB_PATH
 
       - name: Build APK
         run: |
-          chmod +x $(find game -name gradlew -type f | head -1)
-          cd $(dirname $(find game -name gradlew -type f | head -1))
-          ./gradlew assembleDebug
+          cd project
+          GRADLE_DIR=$(find . -name settings.gradle -o -name settings.gradle.kts | head -n 1)
+          if [ -z "$GRADLE_DIR" ]; then
+            echo "settings.gradle not found"
+            exit 1
+          fi
+          cd "$(dirname "$GRADLE_DIR")"
+          gradle assembleDebug --no-daemon
+
+      - name: Find APK
+        run: |
+          find project -type f -name "*.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SpeedRush-Pro-APK
-          path: game/**/build/outputs/apk/**/*.apk
+          name: SpeedRush-APK
+          path: project/**/build/outputs/apk/**/*.apk
