@@ -1,0 +1,31 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract game project
+        run: |
+          unzip -o SpeedRush_Pro_v3_Android.zip -d game
+          find game -name gradlew -type f
+
+      - name: Build APK
+        run: |
+          chmod +x $(find game -name gradlew -type f | head -1)
+          cd $(dirname $(find game -name gradlew -type f | head -1))
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpeedRush-Pro-APK
+          path: game/**/build/outputs/apk/**/*.apk
