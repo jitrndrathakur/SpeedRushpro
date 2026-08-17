@@ -1,4 +1,4 @@
-name: Build SpeedRush Pro APK
+name: Build SpeedRush Pro AdMob APK
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -19,578 +19,84 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Create Android Project
+      - name: Check AdMob ZIP
         run: |
-          rm -rf project
-          mkdir -p project/app/src/main/java/com/speedrushpro
-          mkdir -p project/app/src/main/res/values
-
-          cat > project/settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-
-          rootProject.name = "SpeedRushPro"
-          include(":app")
-          EOF
-
-          cat > project/build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application' version '8.6.1' apply false
-          }
-          EOF
-
-          cat > project/gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
-          android.useAndroidX=true
-          EOF
-
-          cat > project/app/build.gradle <<'EOF'
-          plugins {
-              id 'com.android.application'
-          }
-
-          android {
-              namespace 'com.speedrushpro'
-              compileSdk 35
-
-              defaultConfig {
-                  applicationId 'com.speedrushpro'
-                  minSdk 23
-                  targetSdk 35
-                  versionCode 1
-                  versionName "1.0"
-              }
-
-              compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_17
-                  targetCompatibility JavaVersion.VERSION_17
-              }
-          }
-          EOF
-
-          cat > project/app/src/main/res/values/styles.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <style name="AppTheme"
-                  parent="android:style/Theme.Material.Light.NoActionBar">
-                  <item name="android:fontFamily">sans</item>
-                  <item name="android:windowFullscreen">true</item>
-                  <item name="android:colorAccent">#FFFFFF</item>
-                  <item name="android:navigationBarColor">#000000</item>
-                  <item name="android:statusBarColor">#000000</item>
-              </style>
-          </resources>
-          EOF
-
-          cat > project/app/src/main/AndroidManifest.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-              <application
-                  android:theme="@style/AppTheme"
-                  android:label="SpeedRush Pro"
-                  android:allowBackup="false"
-                  android:supportsRtl="true">
-
-                  <activity
-                      android:name=".MainActivity"
-                      android:screenOrientation="portrait"
-                      android:exported="true">
-
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-
-                  </activity>
-              </application>
-
-          </manifest>
-          EOF
-
-          cat > project/app/src/main/java/com/speedrushpro/MainActivity.java <<'EOF'
-          package com.speedrushpro;
-
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.graphics.*;
-          import android.view.*;
-          import android.content.Context;
-          import java.util.ArrayList;
-          import java.util.Random;
-
-          public class MainActivity extends Activity {
-
-              @Override
-              public void onCreate(Bundle b) {
-                  super.onCreate(b);
-                  setContentView(new RaceView(this));
-              }
-
-              static class RaceView extends View {
-
-                  Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                  Random random = new Random();
-                  ArrayList<Car> cars = new ArrayList<>();
-
-                  float bikeX;
-                  float bikeY;
-                  float roadLeft;
-                  float roadRight;
-
-                  float speed = 12f;
-                  int score = 0;
-                  long lastSpawn = 0;
-                  boolean gameOver = false;
-
-                  boolean left = false;
-                  boolean right = false;
-
-                  RaceView(Context c) {
-                      super(c);
-                      p.setTypeface(Typeface.DEFAULT_BOLD);
-                      setFocusable(true);
-                  }
-
-                  @Override
-                  protected void onSizeChanged(int w, int h, int ow, int oh) {
-                      roadLeft = w * 0.12f;
-                      roadRight = w * 0.88f;
-                      bikeX = w / 2f;
-                      bikeY = h - 170;
-                      lastSpawn = System.currentTimeMillis();
-                  }
-
-                  void restart() {
-                      cars.clear();
-                      score = 0;
-                      speed = 12f;
-                      gameOver = false;
-                      bikeX = getWidth() / 2f;
-                      lastSpawn = System.currentTimeMillis();
-                      invalidate();
-                  }
-
-                  @Override
-                  protected void onDraw(Canvas c) {
-
-                      int w = getWidth();
-                      int h = getHeight();
-
-                      c.drawColor(Color.rgb(30, 130, 55));
-
-                      p.setColor(Color.rgb(75, 75, 75));
-                      c.drawRect(roadLeft, 0, roadRight, h, p);
-
-                      p.setColor(Color.WHITE);
-                      c.drawRect(roadLeft, 0, roadLeft + 8, h, p);
-                      c.drawRect(roadRight - 8, 0, roadRight, h, p);
-
-                      p.setColor(Color.YELLOW);
-
-                      float dash = 90;
-                      float gap = 70;
-                      float offset =
-                              (System.currentTimeMillis() / 6) %
-                              (dash + gap);
-
-                      for (float y = -dash + offset; y < h; y += dash + gap) {
-                          c.drawRect(
-                              w / 2f - 5,
-                              y,
-                              w / 2f + 5,
-                              y + dash,
-                              p
-                          );
-                      }
-
-                      updateGame();
-
-                      for (Car car : cars) {
-                          drawCar(c, car.x, car.y, car.color);
-                      }
-
-                      drawBike(c, bikeX, bikeY);
-
-                      p.setColor(Color.WHITE);
-                      p.setTextAlign(Paint.Align.LEFT);
-                      p.setTextSize(28);
-
-                      c.drawText(
-                          "SPEEDRUSH PRO",
-                          20,
-                          38,
-                          p
-                      );
-
-                      c.drawText(
-                          "Score: " + score,
-                          20,
-                          72,
-                          p
-                      );
-
-                      p.setColor(Color.argb(100, 0, 0, 0));
-
-                      c.drawCircle(
-                          w * .18f,
-                          h - 90,
-                          58,
-                          p
-                      );
-
-                      c.drawCircle(
-                          w * .82f,
-                          h - 90,
-                          58,
-                          p
-                      );
-
-                      p.setColor(Color.WHITE);
-                      p.setTextAlign(Paint.Align.CENTER);
-                      p.setTextSize(45);
-
-                      c.drawText(
-                          "←",
-                          w * .18f,
-                          h - 75,
-                          p
-                      );
-
-                      c.drawText(
-                          "→",
-                          w * .82f,
-                          h - 75,
-                          p
-                      );
-
-                      if (gameOver) {
-
-                          p.setColor(Color.argb(220, 0, 0, 0));
-                          c.drawRect(0, 0, w, h, p);
-
-                          p.setColor(Color.WHITE);
-                          p.setTextAlign(Paint.Align.CENTER);
-                          p.setTextSize(45);
-
-                          c.drawText(
-                              "GAME OVER",
-                              w / 2f,
-                              h / 2f - 30,
-                              p
-                          );
-
-                          p.setTextSize(28);
-
-                          c.drawText(
-                              "Score: " + score,
-                              w / 2f,
-                              h / 2f + 20,
-                              p
-                          );
-
-                          p.setTextSize(22);
-
-                          c.drawText(
-                              "Tap to restart",
-                              w / 2f,
-                              h / 2f + 65,
-                              p
-                          );
-                      }
-
-                      postInvalidateDelayed(16);
-                  }
-
-                  void updateGame() {
-
-                      if (gameOver)
-                          return;
-
-                      if (left)
-                          bikeX -= 12;
-
-                      if (right)
-                          bikeX += 12;
-
-                      bikeX = Math.max(
-                          roadLeft + 40,
-                          Math.min(
-                              roadRight - 40,
-                              bikeX
-                          )
-                      );
-
-                      long now =
-                              System.currentTimeMillis();
-
-                      if (now - lastSpawn >
-                              Math.max(
-                                  400,
-                                  950 - score * 2
-                              )) {
-
-                          float range =
-                              roadRight - roadLeft - 120;
-
-                          float x =
-                              roadLeft + 60 +
-                              random.nextFloat() * range;
-
-                          int color =
-                              Color.rgb(
-                                  180 + random.nextInt(70),
-                                  30 + random.nextInt(100),
-                                  30 + random.nextInt(100)
-                              );
-
-                          cars.add(
-                              new Car(x, -100, color)
-                          );
-
-                          lastSpawn = now;
-                      }
-
-                      for (int i = cars.size() - 1; i >= 0; i--) {
-
-                          Car car = cars.get(i);
-
-                          car.y += speed;
-
-                          if (car.y > getHeight() + 120) {
-
-                              cars.remove(i);
-                              score++;
-
-                              if (score % 8 == 0)
-                                  speed += 1.2f;
-
-                          } else if (
-                              Math.abs(car.x - bikeX) < 55 &&
-                              Math.abs(car.y - bikeY) < 85
-                          ) {
-
-                              gameOver = true;
-                          }
-                      }
-                  }
-
-                  void drawBike(
-                          Canvas c,
-                          float x,
-                          float y
-                  ) {
-
-                      p.setColor(Color.BLACK);
-
-                      c.drawCircle(
-                          x - 23,
-                          y + 40,
-                          17,
-                          p
-                      );
-
-                      c.drawCircle(
-                          x + 23,
-                          y + 40,
-                          17,
-                          p
-                      );
-
-                      p.setColor(Color.rgb(30, 150, 255));
-                      p.setStyle(Paint.Style.STROKE);
-                      p.setStrokeWidth(10);
-
-                      c.drawLine(
-                          x - 23,
-                          y + 40,
-                          x,
-                          y - 15,
-                          p
-                      );
-
-                      c.drawLine(
-                          x,
-                          y - 15,
-                          x + 23,
-                          y + 40,
-                          p
-                      );
-
-                      c.drawLine(
-                          x - 23,
-                          y + 40,
-                          x + 12,
-                          y + 40,
-                          p
-                      );
-
-                      p.setStyle(Paint.Style.FILL);
-
-                      p.setColor(Color.WHITE);
-
-                      c.drawCircle(
-                          x,
-                          y - 30,
-                          10,
-                          p
-                      );
-
-                      p.setColor(Color.rgb(30, 150, 255));
-
-                      c.drawRect(
-                          x - 10,
-                          y - 20,
-                          x + 10,
-                          y + 20,
-                          p
-                      );
-                  }
-
-                  void drawCar(
-                          Canvas c,
-                          float x,
-                          float y,
-                          int color
-                  ) {
-
-                      p.setColor(color);
-
-                      c.drawRoundRect(
-                          x - 34,
-                          y - 58,
-                          x + 34,
-                          y + 58,
-                          14,
-                          14,
-                          p
-                      );
-
-                      p.setColor(Color.DKGRAY);
-
-                      c.drawRect(
-                          x - 25,
-                          y - 35,
-                          x + 25,
-                          y - 8,
-                          p
-                      );
-
-                      p.setColor(Color.WHITE);
-
-                      c.drawCircle(
-                          x - 38,
-                          y - 38,
-                          9,
-                          p
-                      );
-
-                      c.drawCircle(
-                          x + 38,
-                          y - 38,
-                          9,
-                          p
-                      );
-
-                      c.drawCircle(
-                          x - 38,
-                          y + 38,
-                          9,
-                          p
-                      );
-
-                      c.drawCircle(
-                          x + 38,
-                          y + 38,
-                          9,
-                          p
-                      );
-                  }
-
-                  @Override
-                  public boolean onTouchEvent(MotionEvent e) {
-
-                      float x = e.getX();
-
-                      if (e.getAction() ==
-                              MotionEvent.ACTION_DOWN) {
-
-                          if (gameOver) {
-                              restart();
-                              return true;
-                          }
-
-                          if (x < getWidth() / 2f)
-                              left = true;
-                          else
-                              right = true;
-
-                          return true;
-                      }
-
-                      if (
-                          e.getAction() ==
-                          MotionEvent.ACTION_UP ||
-                          e.getAction() ==
-                          MotionEvent.ACTION_CANCEL
-                      ) {
-
-                          left = false;
-                          right = false;
-
-                          return true;
-                      }
-
-                      return true;
-                  }
-
-                  static class Car {
-
-                      float x;
-                      float y;
-                      int color;
-
-                      Car(
-                          float x,
-                          float y,
-                          int color
-                      ) {
-                          this.x = x;
-                          this.y = y;
-                          this.color = color;
-                      }
-                  }
-              }
-          }
-          EOF
-
-      - name: Download Gradle
+          test -f "SpeedRush_Pro_v3_AdMob_COMPLETE.zip"
+          echo "AdMob ZIP found:"
+          ls -lh "SpeedRush_Pro_v3_AdMob_COMPLETE.zip"
+
+      - name: Extract AdMob Android Project
         run: |
-          cd project
-          wget -q https://services.gradle.org/distributions/gradle-8.7-bin.zip
-          unzip -q gradle-8.7-bin.zip
-          rm gradle-8.7-bin.zip
+          rm -rf android_project
+          mkdir -p android_project
 
-      - name: Build APK
+          unzip -q "SpeedRush_Pro_v3_AdMob_COMPLETE.zip" -d android_project
+
+          echo "Extracted files:"
+          find android_project -maxdepth 3 -type f | head -100
+
+      - name: Find Android Project
         run: |
-          cd project
-          ./gradle-8.7/bin/gradle assembleDebug --no-daemon
+          PROJECT_DIR=$(find "$GITHUB_WORKSPACE/android_project" \
+            -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
+            -print -quit | xargs -r dirname)
 
-      - name: Upload APK
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: settings.gradle not found inside AdMob ZIP"
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Android project found at:"
+          echo "$PROJECT_DIR"
+
+      - name: Show AdMob project structure
+        run: |
+          echo "Project files:"
+          find "$PROJECT_DIR" -maxdepth 4 -type f | sort | head -200
+
+      - name: Prepare Gradle
+        run: |
+          cd "$PROJECT_DIR"
+
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            echo "Using Gradle wrapper from AdMob project."
+          else
+            echo "Gradle wrapper not found. Installing Gradle 8.7."
+
+            cd "$RUNNER_TEMP"
+
+            wget -q \
+              https://services.gradle.org/distributions/gradle-8.7-bin.zip
+
+            unzip -q gradle-8.7-bin.zip
+
+            echo "$RUNNER_TEMP/gradle-8.7/bin" >> "$GITHUB_PATH"
+          fi
+
+      - name: Build Release APK
+        run: |
+          cd "$PROJECT_DIR"
+
+          if [ -f "./gradlew" ]; then
+            ./gradlew assembleRelease --no-daemon
+          else
+            gradle assembleRelease --no-daemon
+          fi
+
+      - name: Find APK
+        run: |
+          echo "APK files generated:"
+          find "$PROJECT_DIR" \
+            -type f \
+            -name "*.apk" \
+            -print
+
+      - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: SpeedRush-Pro-APK
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          name: SpeedRush-Pro-AdMob-Release
+          path: |
+            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
