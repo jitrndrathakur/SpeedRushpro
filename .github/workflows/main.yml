@@ -6,13 +6,16 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build Release AAB
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -21,88 +24,90 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle
+      - name: Setup Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
-      - name: Find and extract Android project
+      - name: Find Android project
         shell: bash
         run: |
           set -e
 
-          echo "Searching for Android project..."
+          echo "Checking repository..."
 
-          # If gradlew is already in repository root
-          if [ -f "./gradlew" ]; then
+          # Your repository already contains build.gradle/settings.gradle.
+          if [ -f "settings.gradle" ] && [ -f "build.gradle" ]; then
+            echo "Android/Gradle project found in repository root."
             echo "PROJECT_DIR=." >> "$GITHUB_ENV"
             exit 0
           fi
 
-          # Search ZIP files for one containing gradlew
+          # Fallback: search ZIP files if the project is inside a ZIP.
           PROJECT_ZIP=""
 
           while IFS= read -r -d '' ZIP; do
-            echo "Checking: $ZIP"
+            echo "Checking ZIP: $ZIP"
 
-            if unzip -l "$ZIP" | grep -qE '(^|/)gradlew$'; then
+            if unzip -l "$ZIP" | grep -qE '(^|/)settings\.gradle$'; then
               PROJECT_ZIP="$ZIP"
               break
             fi
           done < <(find . -type f -name "*.zip" -print0)
 
           if [ -z "$PROJECT_ZIP" ]; then
-            echo "ERROR: No Android source ZIP containing gradlew was found."
-            echo "Repository files:"
-            find . -maxdepth 3 -type f | sort
+            echo "ERROR: Android Gradle project not found."
             exit 1
           fi
 
-          echo "Found Android project ZIP:"
-          echo "$PROJECT_ZIP"
+          echo "Found project ZIP: $PROJECT_ZIP"
 
           mkdir -p android-project
-
           unzip -q "$PROJECT_ZIP" -d android-project
 
-          echo "Searching extracted project..."
+          PROJECT_DIR=$(find android-project \
+            -name settings.gradle \
+            -type f \
+            -print -quit | xargs dirname)
 
-          GRADLEW=$(find android-project -type f -name "gradlew" -print -quit)
-
-          if [ -z "$GRADLEW" ]; then
-            echo "ERROR: gradlew was not found after extracting ZIP."
-            find android-project -maxdepth 5 -type f | sort
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: settings.gradle not found after extraction."
             exit 1
           fi
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
-
-          echo "Android project found at:"
-          echo "$PROJECT_DIR"
-
+          echo "Extracted project: $PROJECT_DIR"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Make Gradle executable
+      - name: Check Gradle project
         shell: bash
         run: |
+          set -e
           cd "$PROJECT_DIR"
-          chmod +x gradlew
 
-      - name: Check Gradle
-        run: |
-          cd "$PROJECT_DIR"
-          ./gradlew --version
+          echo "Project directory:"
+          pwd
+
+          echo "Project files:"
+          ls -la
+
+          echo "Gradle version:"
+          gradle --version
 
       - name: Build RELEASE AAB
         shell: bash
         run: |
+          set -e
           cd "$PROJECT_DIR"
-          ./gradlew bundleRelease --stacktrace
+
+          echo "Building RELEASE AAB..."
+          gradle bundleRelease --stacktrace
 
       - name: Find generated AAB
         shell: bash
         run: |
           set -e
 
-          echo "Searching for AAB..."
+          echo "Searching for generated AAB..."
 
           AAB=$(find "$PROJECT_DIR" \
             -type f \
@@ -110,13 +115,14 @@ jobs:
             -print -quit)
 
           if [ -z "$AAB" ]; then
-            echo "ERROR: Release AAB was not generated."
+            echo "ERROR: No Release AAB was generated."
             find "$PROJECT_DIR" -type f -name "*.aab" -print
             exit 1
           fi
 
-          echo "SUCCESS!"
-          echo "AAB:"
+          echo "================================"
+          echo "RELEASE AAB CREATED SUCCESSFULLY"
+          echo "================================"
           echo "$AAB"
 
       - name: Upload Release AAB
