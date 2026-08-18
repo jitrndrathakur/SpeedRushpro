@@ -1,16 +1,18 @@
-name: Build SpeedRush Pro AdMob APK
+name: Build SpeedRush Pro Release AAB
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
+    name: Build Release AAB
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -19,84 +21,40 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Check AdMob ZIP
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Find Android project
         run: |
-          test -f "SpeedRush_Pro_v3_AdMob_COMPLETE.zip"
-          echo "AdMob ZIP found:"
-          ls -lh "SpeedRush_Pro_v3_AdMob_COMPLETE.zip"
-
-      - name: Extract AdMob Android Project
-        run: |
-          rm -rf android_project
-          mkdir -p android_project
-
-          unzip -q "SpeedRush_Pro_v3_AdMob_COMPLETE.zip" -d android_project
-
-          echo "Extracted files:"
-          find android_project -maxdepth 3 -type f | head -100
-
-      - name: Find Android Project
-        run: |
-          PROJECT_DIR=$(find "$GITHUB_WORKSPACE/android_project" \
-            -type f \( -name "settings.gradle" -o -name "settings.gradle.kts" \) \
-            -print -quit | xargs -r dirname)
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle not found inside AdMob ZIP"
-            exit 1
+          if [ -f "./gradlew" ]; then
+            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
+          else
+            PROJECT_DIR=$(find . -name gradlew -type f -print -quit | xargs dirname)
+            if [ -z "$PROJECT_DIR" ]; then
+              echo "gradlew not found"
+              exit 1
+            fi
+            echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Android project found at:"
-          echo "$PROJECT_DIR"
-
-      - name: Show AdMob project structure
-        run: |
-          echo "Project files:"
-          find "$PROJECT_DIR" -maxdepth 4 -type f | sort | head -200
-
-      - name: Prepare Gradle
+      - name: Make Gradle executable
         run: |
           cd "$PROJECT_DIR"
+          chmod +x gradlew
 
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            echo "Using Gradle wrapper from AdMob project."
-          else
-            echo "Gradle wrapper not found. Installing Gradle 8.7."
-
-            cd "$RUNNER_TEMP"
-
-            wget -q \
-              https://services.gradle.org/distributions/gradle-8.7-bin.zip
-
-            unzip -q gradle-8.7-bin.zip
-
-            echo "$RUNNER_TEMP/gradle-8.7/bin" >> "$GITHUB_PATH"
-          fi
-
-      - name: Build Release APK
+      - name: Build Release AAB
         run: |
           cd "$PROJECT_DIR"
+          ./gradlew bundleRelease --stacktrace
 
-          if [ -f "./gradlew" ]; then
-            ./gradlew assembleRelease --no-daemon
-          else
-            gradle assembleRelease --no-daemon
-          fi
-
-      - name: Find APK
+      - name: Find AAB
         run: |
-          echo "APK files generated:"
-          find "$PROJECT_DIR" \
-            -type f \
-            -name "*.apk" \
-            -print
+          find . -type f -name "*.aab" -print
 
-      - name: Upload Release APK
+      - name: Upload Release AAB
         uses: actions/upload-artifact@v4
         with:
-          name: SpeedRush-Pro-AdMob-Release
-          path: |
-            ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
+          name: SpeedRush-Pro-Release-AAB
+          path: "**/build/outputs/bundle/release/*.aab"
           if-no-files-found: error
+          retention-days: 7
