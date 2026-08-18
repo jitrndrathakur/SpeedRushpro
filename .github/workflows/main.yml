@@ -29,106 +29,112 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Find Android project
+      - name: Extract Android project
         shell: bash
         run: |
           set -e
 
-          echo "Checking repository..."
+          ZIP_FILE="SpeedRush_Pro_v3_AdMob_COMPLETE.zip"
 
-          # Your repository already contains build.gradle/settings.gradle.
-          if [ -f "settings.gradle" ] && [ -f "build.gradle" ]; then
-            echo "Android/Gradle project found in repository root."
-            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
-            exit 0
-          fi
-
-          # Fallback: search ZIP files if the project is inside a ZIP.
-          PROJECT_ZIP=""
-
-          while IFS= read -r -d '' ZIP; do
-            echo "Checking ZIP: $ZIP"
-
-            if unzip -l "$ZIP" | grep -qE '(^|/)settings\.gradle$'; then
-              PROJECT_ZIP="$ZIP"
-              break
-            fi
-          done < <(find . -type f -name "*.zip" -print0)
-
-          if [ -z "$PROJECT_ZIP" ]; then
-            echo "ERROR: Android Gradle project not found."
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: $ZIP_FILE not found"
             exit 1
           fi
 
-          echo "Found project ZIP: $PROJECT_ZIP"
-
+          rm -rf android-project
           mkdir -p android-project
-          unzip -q "$PROJECT_ZIP" -d android-project
+
+          unzip -q "$ZIP_FILE" -d android-project
+
+          echo "Extracted files:"
+          find android-project -maxdepth 3 -type f | sort
+
+      - name: Locate Android project
+        shell: bash
+        run: |
+          set -e
 
           PROJECT_DIR=$(find android-project \
-            -name settings.gradle \
             -type f \
+            -name "settings.gradle" \
             -print -quit | xargs dirname)
 
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle not found after extraction."
+            echo "ERROR: settings.gradle not found"
             exit 1
           fi
 
-          echo "Extracted project: $PROJECT_DIR"
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: app/build.gradle not found"
+            exit 1
+          fi
+
+          echo "Android project:"
+          echo "$PROJECT_DIR"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Check Gradle project
+      - name: Check Android project
         shell: bash
         run: |
           set -e
+
           cd "$PROJECT_DIR"
 
-          echo "Project directory:"
+          echo "Current directory:"
           pwd
 
-          echo "Project files:"
-          ls -la
+          echo "settings.gradle:"
+          cat settings.gradle
 
-          echo "Gradle version:"
-          gradle --version
+          echo "app/build.gradle:"
+          cat app/build.gradle
 
-      - name: Build RELEASE AAB
+      - name: Show Gradle tasks
         shell: bash
         run: |
           set -e
+
           cd "$PROJECT_DIR"
 
-          echo "Building RELEASE AAB..."
-          gradle bundleRelease --stacktrace
+          gradle :app:tasks --all
+
+      - name: Build Release AAB
+        shell: bash
+        run: |
+          set -e
+
+          cd "$PROJECT_DIR"
+
+          echo "Building Release AAB..."
+
+          gradle :app:bundleRelease --stacktrace
 
       - name: Find generated AAB
         shell: bash
         run: |
           set -e
 
-          echo "Searching for generated AAB..."
-
-          AAB=$(find "$PROJECT_DIR" \
+          AAB=$(find "$PROJECT_DIR/app/build/outputs/bundle/release" \
             -type f \
-            -path "*/build/outputs/bundle/release/*.aab" \
+            -name "*.aab" \
             -print -quit)
 
           if [ -z "$AAB" ]; then
-            echo "ERROR: No Release AAB was generated."
-            find "$PROJECT_DIR" -type f -name "*.aab" -print
+            echo "ERROR: Release AAB was not generated."
+            find "$PROJECT_DIR/app/build" -type f -name "*.aab" -print
             exit 1
           fi
 
-          echo "================================"
+          echo "======================================"
           echo "RELEASE AAB CREATED SUCCESSFULLY"
-          echo "================================"
+          echo "======================================"
           echo "$AAB"
 
       - name: Upload Release AAB
         uses: actions/upload-artifact@v4
         with:
           name: SpeedRush-Pro-Release-AAB
-          path: "**/build/outputs/bundle/release/*.aab"
+          path: android-project/**/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 7
