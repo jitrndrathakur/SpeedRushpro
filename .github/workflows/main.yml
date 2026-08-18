@@ -3,138 +3,32 @@ name: Build SpeedRush Pro Release AAB
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
-
-permissions:
-  contents: read
+    branches: ["main"]
 
 jobs:
   build:
-    name: Build Release AAB
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Java 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Setup Gradle 8.7
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.7'
-
-      - name: Extract Android project
-        shell: bash
-        run: |
-          set -e
-
-          ZIP_FILE="SpeedRush_Pro_v3_AdMob_COMPLETE.zip"
-
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "ERROR: $ZIP_FILE not found"
-            exit 1
-          fi
-
-          rm -rf android-project
-          mkdir -p android-project
-
-          unzip -q "$ZIP_FILE" -d android-project
-
-          echo "Extracted files:"
-          find android-project -maxdepth 3 -type f | sort
-
-      - name: Locate Android project
-        shell: bash
-        run: |
-          set -e
-
-          PROJECT_DIR=$(find android-project \
-            -type f \
-            -name "settings.gradle" \
-            -print -quit | xargs dirname)
-
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: settings.gradle not found"
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "ERROR: app/build.gradle not found"
-            exit 1
-          fi
-
-          echo "Android project:"
-          echo "$PROJECT_DIR"
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-      - name: Check Android project
-        shell: bash
-        run: |
-          set -e
-
-          cd "$PROJECT_DIR"
-
-          echo "Current directory:"
-          pwd
-
-          echo "settings.gradle:"
-          cat settings.gradle
-
-          echo "app/build.gradle:"
-          cat app/build.gradle
-
-      - name: Show Gradle tasks
-        shell: bash
-        run: |
-          set -e
-
-          cd "$PROJECT_DIR"
-
-          gradle :app:tasks --all
+          gradle-version: "8.7"
 
       - name: Build Release AAB
-        shell: bash
-        run: |
-          set -e
-
-          cd "$PROJECT_DIR"
-
-          echo "Building Release AAB..."
-
-          gradle :app:bundleRelease --stacktrace
-
-      - name: Find generated AAB
-        shell: bash
-        run: |
-          set -e
-
-          AAB=$(find "$PROJECT_DIR/app/build/outputs/bundle/release" \
-            -type f \
-            -name "*.aab" \
-            -print -quit)
-
-          if [ -z "$AAB" ]; then
-            echo "ERROR: Release AAB was not generated."
-            find "$PROJECT_DIR/app/build" -type f -name "*.aab" -print
-            exit 1
-          fi
-
-          echo "======================================"
-          echo "RELEASE AAB CREATED SUCCESSFULLY"
-          echo "======================================"
-          echo "$AAB"
+        run: gradle :app:bundleRelease
 
       - name: Upload Release AAB
         uses: actions/upload-artifact@v4
         with:
           name: SpeedRush-Pro-Release-AAB
-          path: android-project/**/app/build/outputs/bundle/release/*.aab
-          if-no-files-found: error
-          retention-days: 7
+          path: app/build/outputs/bundle/release/app-release.aab
